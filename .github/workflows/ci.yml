@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "master"]
+  pull_request:
+    branches: ["main", "master"]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4.2.2
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt
+
+      - name: Syntax check
+        run: |
+          python -m py_compile app/main.py app/hmac_verify.py
+          python -m py_compile app/dispatchers/notion_dispatcher.py app/dispatchers/slack_dispatcher.py app/dispatchers/klaviyo_dispatcher.py
+          echo "Syntax check OK"
+
+      - name: Validar payloads mock (JSON)
+        run: |
+          python -c "
+          import json
+          for f in ['order_create.json', 'order_paid.json', 'inventory_update.json']:
+              with open(f'data/sample_payloads/{f}', encoding='utf-8') as fh:
+                  json.load(fh)
+          print('Payloads mock validos')
+          "
+
+      - name: Rodar testes (pytest)
+        run: pytest tests/ -v
+
+      - name: Todos os testes passaram
+        run: echo "CI verde — HMAC verification + webhooks + dispatchers validados"
