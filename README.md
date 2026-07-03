@@ -82,4 +82,93 @@ MIT — use livremente em produção.
 
 ---
 
+<details>
+<summary>🇺🇸 English</summary>
+
+# Shopify Automation Hub
+
+[![CI](https://github.com/Dimitrearaujo/shopify-automation-hub/actions/workflows/ci.yml/badge.svg)](https://github.com/Dimitrearaujo/shopify-automation-hub/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/Python-3.12-blue)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.110%2B-teal)
+![License](https://img.shields.io/badge/license-MIT-lightgrey)
+
+A **FastAPI** webhook receiver that processes Shopify events (orders, payments, inventory) and automatically triggers actions in **Notion, Slack and Klaviyo** — the most common e-commerce stack for DACH/UK stores.
+
+## What it does
+
+```
+Shopify fires a webhook
+        │
+HMAC-SHA256 verification (X-Shopify-Hmac-Sha256)
+        │
+   ┌────┴────┬──────────────┐
+orders/create  orders/paid   inventory/update
+   │              │              │
+ Notion      Slack + Klaviyo   Slack (if stock < threshold)
+(order       (notification +   (restock alert)
+ record)      email marketing
+              event)
+```
+
+| Shopify event | Endpoint | Triggered action |
+|---|---|---|
+| `orders/create` | `POST /webhooks/orders/create` | Creates a record in Notion (order pipeline) |
+| `orders/paid` | `POST /webhooks/orders/paid` | Notifies Slack + fires a "Placed Order" event in Klaviyo (triggers post-purchase automation) |
+| `inventory_levels/update` | `POST /webhooks/inventory/update` | Alerts Slack when stock drops below the threshold |
+
+## Security
+
+Every webhook is validated via HMAC-SHA256 (`app/hmac_verify.py`) using the Shopify app's shared secret, compared in constant time (`hmac.compare_digest`) to avoid timing attacks. Requests without a valid signature return `401` before any dispatcher runs.
+
+## Quick Start
+
+```bash
+git clone https://github.com/Dimitrearaujo/shopify-automation-hub.git
+cd shopify-automation-hub
+pip install -r requirements.txt
+cp .env.example .env  # configure SHOPIFY_WEBHOOK_SECRET + dispatcher credentials
+
+uvicorn app.main:app --port 8002
+```
+
+Without `NOTION_API_KEY` / `SLACK_WEBHOOK_URL` / `KLAVIYO_API_KEY` configured, each dispatcher runs in **dry run mode** — it returns the payload that would be sent without needing a real account, which lets you test the whole flow (including via `data/sample_payloads/`) without being connected to an actual Shopify store.
+
+## Structure
+
+```
+shopify-automation-hub/
+├── app/
+│   ├── main.py                     <- Webhook endpoints
+│   ├── hmac_verify.py              <- Shopify signature verification
+│   └── dispatchers/
+│       ├── notion_dispatcher.py    <- Creates a page in Notion
+│       ├── slack_dispatcher.py     <- Notifies Slack (Incoming Webhook)
+│       └── klaviyo_dispatcher.py   <- E-commerce event in Klaviyo
+├── data/sample_payloads/           <- Mock payloads (real Shopify format)
+├── tests/
+│   ├── test_hmac_verify.py
+│   └── test_webhooks.py
+└── .env.example
+```
+
+## Tests
+
+```bash
+pytest tests/ -v
+```
+
+Covers: valid signature accepted, forged signature/tampered body rejected, the 3 webhooks in dry run mode, and the low-stock threshold logic.
+
+## Why this stack
+
+Notion, Slack and Klaviyo show up repeatedly in the integrations requested by mid-size Shopify stores — this hub shows the architecture pattern (secure webhook → event routing → per-service dispatcher) that easily extends to any other destination (ERP, spreadsheet, CRM).
+
+## License
+
+MIT — use freely in production.
+
+</details>
+
+---
+
 **Feito por [Dimitre Araújo](https://github.com/Dimitrearaujo) — CD Tech**
